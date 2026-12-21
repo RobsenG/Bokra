@@ -126,10 +126,13 @@ export default async function PropertyDetailPage({
   }
 
   const isOwner = session?.user?.id === property.hostId;
+  const isHost = session?.user?.role === "HOST";
   const isAdmin =
     session?.user?.role === "ADMIN" ||
     session?.user?.role === "FINANCE_ADMIN" ||
     session?.user?.role === "SUPER_ADMIN";
+  const isRenter = session?.user?.role === "RENTER";
+  const canFavorite = !session?.user || isRenter;
   const isPubliclyViewable =
     property.status !== "REJECTED" &&
     (property.isVerified || property.status === "APPROVED");
@@ -280,9 +283,11 @@ export default async function PropertyDetailPage({
       {/* Gallery & Lightbox */}
       <div className="relative">
         <PropertyGallery images={uniqueImages} title={property.title} />
-        <div className="absolute top-4 left-4 z-10">
-          <FavoriteButton propertyId={property.id} initialIsFavorited={isFavorited} />
-        </div>
+        {canFavorite && (
+          <div className="absolute top-4 left-4 z-10">
+            <FavoriteButton propertyId={property.id} initialIsFavorited={isFavorited} />
+          </div>
+        )}
       </div>
 
       {/* Main Content Grid */}
@@ -466,18 +471,10 @@ export default async function PropertyDetailPage({
             aiSummary={aiSummary}
           />
 
-          {/* Add Review Form */}
-          {session?.user && (
+          {/* Add Review Form — only visible to RENTER accounts */}
+          {isRenter && (
             <div className="pt-4 border-t border-neutral-200 dark:border-[#fff8dc]/[0.04]">
-              {session.user.role === "ADMIN" ||
-                session.user.role === "FINANCE_ADMIN" ||
-                session.user.role === "SUPER_ADMIN" ? (
-                <p className="text-sm font-medium text-neutral-500 dark:text-[#8a8278] py-2">
-                  Admins cannot leave reviews
-                </p>
-              ) : (
-                <ReviewForm propertyId={property.id} />
-              )}
+              <ReviewForm propertyId={property.id} />
             </div>
           )}
         </div>
@@ -486,21 +483,48 @@ export default async function PropertyDetailPage({
         <div className="relative">
           <div className="sticky top-24">
             <div className="bg-white dark:bg-[#1c1a16] rounded-3xl border border-neutral-200 dark:border-[#c9a84c]/[0.15] shadow-xl dark:shadow-[0_0_0_1px_rgba(201,168,76,0.06),0_32px_80px_rgba(0,0,0,0.5)] p-6 md:p-8 space-y-6">
-              {isAdmin || isOwner ? (
-                <div className="text-center py-6 space-y-3">
-                  <p className="text-sm font-bold text-neutral-900 dark:text-[#f5f0e8]">
-                    {isOwner
-                      ? "You own this property."
-                      : "Admin view"}
-                  </p>
-                  {isOwner && (
+              {isOwner ? (
+                <div className="text-center py-6 space-y-4">
+                  <div className="space-y-1.5">
+                    <p className="text-base font-bold text-neutral-900 dark:text-[#f5f0e8]">
+                      Your own listing
+                    </p>
+                    <p className="text-xs text-neutral-500 dark:text-[#8a8278]">
+                      This property is listed under your host account.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2.5">
                     <Link
                       href={`/host/properties/${property.id}/edit`}
-                      className="inline-block px-5 py-2.5 rounded-xl text-xs font-bold bg-[#b8943d] hover:bg-[#a38233] dark:bg-[#c9a84c] dark:hover:bg-[#d4b458] text-white dark:text-[#0c0b09] shadow-xs transition-colors"
+                      className="inline-block w-full px-5 py-2.5 rounded-xl text-xs font-bold bg-[#b8943d] hover:bg-[#a38233] dark:bg-[#c9a84c] dark:hover:bg-[#d4b458] text-white dark:text-[#0c0b09] shadow-xs transition-colors"
                     >
-                      Edit property details
+                      Edit listing
                     </Link>
-                  )}
+                    <Link
+                      href="/host/bookings"
+                      className="inline-block w-full px-5 py-2.5 rounded-xl text-xs font-bold border border-black/10 dark:border-[#fff8dc]/[0.1] text-[#1a1208] dark:text-[#f5f0e8] hover:border-[#b8943d] dark:hover:border-[#c9a84c] transition-colors"
+                    >
+                      View bookings
+                    </Link>
+                  </div>
+                </div>
+              ) : isHost ? (
+                <div className="text-center py-6 space-y-2">
+                  <p className="text-sm font-bold text-neutral-900 dark:text-[#f5f0e8]">
+                    Host account
+                  </p>
+                  <p className="text-xs text-neutral-500 dark:text-[#8a8278] leading-relaxed">
+                    Hosts cannot book properties. Sign in with a renter account to reserve a stay.
+                  </p>
+                </div>
+              ) : isAdmin ? (
+                <div className="text-center py-6 space-y-2">
+                  <p className="text-sm font-bold text-neutral-900 dark:text-[#f5f0e8]">
+                    Admin view
+                  </p>
+                  <p className="text-xs text-neutral-500 dark:text-[#8a8278]">
+                    Admin accounts cannot book properties.
+                  </p>
                 </div>
               ) : (
                 <>

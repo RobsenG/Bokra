@@ -47,12 +47,11 @@ export async function bookProperty(propertyId: string, checkInStr: string, check
     throw new Error("You must be logged in to book a property.");
   }
 
-  if (
-    session.user.role === "ADMIN" ||
-    session.user.role === "FINANCE_ADMIN" ||
-    session.user.role === "SUPER_ADMIN"
-  ) {
-    throw new Error("Admin accounts are not allowed to make bookings.");
+  if (session.user.role !== "RENTER") {
+    if (session.user.role === "HOST") {
+      throw new Error("Host accounts cannot book properties. Please use a renter account to book a stay.");
+    }
+    throw new Error("Only renter accounts are allowed to make bookings.");
   }
 
   // Get full user details for payment gateway
@@ -78,6 +77,10 @@ export async function bookProperty(propertyId: string, checkInStr: string, check
 
   if (!property) {
     throw new Error("Property not found.");
+  }
+
+  if (property.hostId === session.user.id) {
+    throw new Error("You cannot book your own property.");
   }
 
   // Calculate total price
@@ -139,8 +142,11 @@ export async function postReview(propertyId: string, rating: number, comment: st
     throw new Error("You must be logged in to review a property.");
   }
 
-  if (session.user.role === "ADMIN") {
-    throw new Error("Administrators are not allowed to leave reviews.");
+  if (session.user.role !== "RENTER") {
+    if (session.user.role === "HOST") {
+      throw new Error("Host accounts cannot leave reviews on properties.");
+    }
+    throw new Error("Only renter accounts are allowed to leave reviews.");
   }
 
   // Check if the user has completed a booking for this property

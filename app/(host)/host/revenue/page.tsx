@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { getRevenueStats } from "./actions";
 import RevenueClient from "./RevenueClient";
 import { redirect } from "next/navigation";
+import { getFundsUnlockTime, isPastCancellationWindow } from "@/lib/config";
 
 export default async function HostRevenuePage() {
   const session = await auth();
@@ -11,14 +12,13 @@ export default async function HostRevenuePage() {
   }
 
   const hostId = session.user.id;
+  const now = new Date();
 
-  // 1. Get stats
   const stats = await getRevenueStats(hostId);
 
-  // 2. Fetch deposit history (SUCCESS payments for host's properties)
   const rawDeposits = await prisma.payment.findMany({
     where: {
-      status: "SUCCESS",
+      status: { in: ["SUCCESS", "REFUNDED"] },
       booking: {
         property: { hostId },
       },
@@ -41,13 +41,22 @@ export default async function HostRevenuePage() {
       1,
       Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24))
     );
+    const confirmedAt = d.paidAt || d.createdAt;
+    const unlocksAt = getFundsUnlockTime(confirmedAt);
+    const isRefunded =
+      d.status === "REFUNDED" || d.booking.status === "CANCELLED";
+    const isAvailable = !isRefunded && isPastCancellationWindow(confirmedAt, now);
 
     return {
       id: d.id,
-      createdAt: d.createdAt,
+      createdAt: d.createdAt.toISOString(),
       amount: Number(d.amount),
       chapaReference: d.chapaReference,
       status: d.status,
+      bookingStatus: d.booking.status,
+      isRefunded,
+      isAvailable,
+      unlocksAt: unlocksAt.toISOString(),
       renterName: d.booking.renter.name || "Guest",
       renterEmail: d.booking.renter.email,
       propertyTitle: d.booking.property.title,
@@ -55,7 +64,6 @@ export default async function HostRevenuePage() {
     };
   });
 
-  // 3. Fetch withdrawal requests history
   const rawWithdrawals = await prisma.withdrawalRequest.findMany({
     where: { hostId },
     orderBy: { createdAt: "desc" },
@@ -63,7 +71,7 @@ export default async function HostRevenuePage() {
 
   const withdrawals = rawWithdrawals.map((w) => ({
     id: w.id,
-    createdAt: w.createdAt,
+    createdAt: w.createdAt.toISOString(),
     amount: Number(w.amount),
     platformFee: Number(w.platformFee || 0),
     netAmount: Number(w.netAmount || w.amount),

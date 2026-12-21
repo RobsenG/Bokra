@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import Link from "next/link";
+import { getHostAvailableBalance } from "@/lib/platform";
 import {
   Building2,
   CalendarDays,
@@ -30,8 +31,7 @@ export default async function HostDashboardPage() {
     totalProperties,
     confirmedBookings,
     pendingBookings,
-    revenueResult,
-    monthlyRevenueResult,
+    hostBalance,
     recentBookings,
     rejectedProperties,
     hostProperties,
@@ -50,21 +50,7 @@ export default async function HostDashboardPage() {
         status: "PENDING",
       },
     }),
-    prisma.payment.aggregate({
-      where: {
-        status: "SUCCESS",
-        booking: { property: { hostId } },
-      },
-      _sum: { amount: true },
-    }),
-    prisma.payment.aggregate({
-      where: {
-        status: "SUCCESS",
-        booking: { property: { hostId } },
-        createdAt: { gte: firstDayOfMonth },
-      },
-      _sum: { amount: true },
-    }),
+    getHostAvailableBalance(hostId),
     prisma.booking.findMany({
       where: { property: { hostId } },
       take: 6,
@@ -106,9 +92,9 @@ export default async function HostDashboardPage() {
     }),
   ]);
 
-  const totalRevenue = Number(revenueResult._sum.amount || 0);
-  const monthRevenue = Number(monthlyRevenueResult._sum.amount || 0);
-  const pendingValue = pendingBookings * 1500; // estimated pending value
+  const totalRevenue = hostBalance.hostEarnings;
+  const availableBalance = hostBalance.availableBalance;
+  const pendingHold = hostBalance.pendingEarnings;
 
   const hostName = session.user.name?.split(" ")[0] || "Host";
   const formattedDate = now.toLocaleDateString(undefined, {
@@ -251,7 +237,10 @@ export default async function HostDashboardPage() {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-[#b8943d] dark:text-[#c9a84c] font-semibold">
             <TrendingUp className="size-3.5" />
-            <span>Payout balance clean</span>
+            <span>
+              Available: {availableBalance.toLocaleString()} ETB
+              {pendingHold > 0 ? ` (${pendingHold.toLocaleString()} ETB on hold)` : ""}
+            </span>
           </div>
         </Link>
 
@@ -504,21 +493,21 @@ export default async function HostDashboardPage() {
                   Available Payout Balance
                 </span>
                 <span className="text-3xl font-black text-[#b8943d] dark:text-[#c9a84c]">
-                  {totalRevenue.toLocaleString()} ETB
+                  {availableBalance.toLocaleString()} ETB
                 </span>
               </div>
 
               <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.05] space-y-2 text-xs">
                 <div className="flex justify-between text-[#6b5e4e] dark:text-[#8a8278]">
-                  <span>This Month Earned:</span>
+                  <span>Cleared Earnings (97%):</span>
                   <span className="font-bold text-[#1a1208] dark:text-[#f5f0e8]">
-                    {monthRevenue.toLocaleString()} ETB
+                    {totalRevenue.toLocaleString()} ETB
                   </span>
                 </div>
                 <div className="flex justify-between text-[#6b5e4e] dark:text-[#8a8278]">
-                  <span>Pending Value:</span>
+                  <span>Pending (24h Hold):</span>
                   <span className="font-bold text-amber-600 dark:text-amber-400">
-                    {pendingValue.toLocaleString()} ETB
+                    {pendingHold.toLocaleString()} ETB
                   </span>
                 </div>
               </div>

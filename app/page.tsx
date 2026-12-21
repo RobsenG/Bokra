@@ -102,7 +102,7 @@ export default async function HomePage() {
         </section>
 
         {/* ── HOW IT WORKS ──────────────────────────────────────────────── */}
-        <section className="py-24 bg-white dark:bg-[#0c0b09]">
+        <section id="how-it-works" className="py-24 bg-white dark:bg-[#0c0b09]">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-14 animate-fade-up">
               <span className="text-[#b8943d] dark:text-[#c9a84c] font-bold text-xs uppercase tracking-widest">

@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import Groq from "groq-sdk";
 import { PLATFORM_FEE_PERCENT } from "@/lib/platform";
+import { CANCELLATION_WINDOW_HOURS } from "@/lib/config";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -266,7 +267,7 @@ BOOKING (for Renters):
 - Must be signed in to book
 - Select check-in and check-out dates
 - No double bookings — dates are locked after confirmed payment
-- Cancellation allowed up to 48 hours before check-in for full refund
+- Cancellation allowed within ${CANCELLATION_WINDOW_HOURS} hours of payment confirmation for a full refund (before check-in)
 
 PAYMENTS:
 - All payments processed through Chapa payment gateway (Telebirr, CBE Birr, cards, bank transfers)
@@ -290,7 +291,7 @@ function getMockChatbotResponse(message: string): string {
 
   // Cancellation
   if (msg.includes("cancel") || msg.includes("refund")) {
-    return "You can cancel a booking up to 48 hours before check-in and get a full refund. Just go to My Bookings and click Cancel. Cancellations within 48 hours of check-in are not refundable.";
+    return `You can cancel a booking within ${CANCELLATION_WINDOW_HOURS} hours of payment confirmation for a full refund, as long as your stay has not started. Go to My Bookings and click Cancel Booking. After ${CANCELLATION_WINDOW_HOURS} hours, bookings are non-refundable.`;
   }
 
   // Payment

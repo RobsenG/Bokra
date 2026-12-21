@@ -1,5 +1,6 @@
 import React from "react";
 import prisma from "@/lib/prisma";
+import { getPlatformRevenueSummary } from "@/lib/platform";
 import {
   DollarSign,
   Award,
@@ -22,32 +23,12 @@ export default async function FinanceDashboardPage() {
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
   const [
-    totalRevenueAgg,
-    thisMonthRevenueAgg,
-    hostPaidAgg,
-    platformWithdrawnAgg,
+    revenueSummary,
     pendingWithdrawalsCount,
     recentPayments,
     recentWithdrawals,
   ] = await Promise.all([
-    prisma.payment
-      .aggregate({ where: { status: "SUCCESS" }, _sum: { amount: true } })
-      .catch(() => ({ _sum: { amount: null } })),
-
-    prisma.payment
-      .aggregate({
-        where: { status: "SUCCESS", createdAt: { gte: startOfMonth } },
-        _sum: { amount: true },
-      })
-      .catch(() => ({ _sum: { amount: null } })),
-
-    prisma.withdrawalRequest
-      .aggregate({ where: { status: "COMPLETED" }, _sum: { netAmount: true } })
-      .catch(() => ({ _sum: { netAmount: null } })),
-
-    prisma.platformWithdrawal
-      .aggregate({ where: { status: "COMPLETED" }, _sum: { netAmount: true } })
-      .catch(() => ({ _sum: { netAmount: null } })),
+    getPlatformRevenueSummary(now),
 
     prisma.withdrawalRequest.count({ where: { status: "PENDING" } }).catch(() => 0),
 
@@ -75,12 +56,13 @@ export default async function FinanceDashboardPage() {
       .catch(() => []),
   ]);
 
-  const totalRevenue = Number(totalRevenueAgg._sum?.amount || 0);
-  const thisMonthRevenue = Number(thisMonthRevenueAgg._sum?.amount || 0);
-  const totalCommission = totalRevenue * 0.03;
-  const totalPaidToHosts = Number(hostPaidAgg._sum?.netAmount || 0);
-  const totalPlatformWithdrawn = Number(platformWithdrawnAgg._sum?.netAmount || 0);
-  const walletBalance = Math.max(0, totalCommission - totalPlatformWithdrawn);
+  const totalRevenue = revenueSummary.clearedGrossVolume;
+  const thisMonthRevenue = revenueSummary.clearedEntries
+    .filter((e) => e.confirmedAt.getTime() >= startOfMonth.getTime())
+    .reduce((sum, e) => sum + e.amount, 0);
+  const totalCommission = revenueSummary.clearedBookingCommission;
+  const totalPaidToHosts = revenueSummary.totalPaidToHosts;
+  const walletBalance = revenueSummary.walletBalance;
 
   // Status pills
   const statusPills = [

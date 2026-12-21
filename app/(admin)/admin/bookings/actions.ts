@@ -3,6 +3,7 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { cancelBookingWithRefund } from "@/lib/booking-events";
 
 export async function cancelBookingAdmin(bookingId: string, reason: string) {
   const session = await auth();
@@ -17,28 +18,22 @@ export async function cancelBookingAdmin(bookingId: string, reason: string) {
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { payment: true, property: { select: { title: true } } },
+    include: { property: { select: { title: true, id: true } } },
   });
 
   if (!booking) {
     return { error: "Booking not found." };
   }
 
-  // Update booking status to CANCELLED
-  await prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: "CANCELLED" },
-  });
-
-  // If payment exists, update payment status to FAILED
-  if (booking.payment) {
-    await prisma.payment.update({
-      where: { id: booking.payment.id },
-      data: { status: "FAILED" },
-    });
+  if (booking.status === "CANCELLED") {
+    return { error: "Booking is already cancelled." };
   }
 
-  // Create AdminNotification for tracking
+  await cancelBookingWithRefund({
+    bookingId,
+    cancelledBy: "admin",
+  });
+
   await prisma.adminNotification.create({
     data: {
       type: "BOOKING_CANCELLED_BY_ADMIN",
@@ -49,7 +44,10 @@ export async function cancelBookingAdmin(bookingId: string, reason: string) {
 
   revalidatePath("/admin/bookings");
   revalidatePath("/admin/dashboard");
+  revalidatePath("/admin/revenue");
   revalidatePath("/host/bookings");
+  revalidatePath("/host/revenue");
+  revalidatePath("/renter/bookings");
 
   return { success: true };
 }

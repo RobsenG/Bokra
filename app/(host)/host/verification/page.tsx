@@ -29,6 +29,7 @@ export default async function HostVerificationPage() {
     isVerified: boolean;
     selfieUrl: string | null;
     selfieVerifiedAt: Date | null;
+    phone: string | null;
   } | null = null;
 
   let documents: Array<{
@@ -62,6 +63,7 @@ export default async function HostVerificationPage() {
           isVerified: true,
           selfieUrl: true,
           selfieVerifiedAt: true,
+          phone: true,
         },
       }),
       prisma.document.findMany({
@@ -127,6 +129,20 @@ export default async function HostVerificationPage() {
           Complete your step-by-step verification to publish properties and host guests safely across Ethiopia.
         </p>
       </div>
+
+      {!hostUser?.phone && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+          <span>
+            Please add a phone number to your host profile so confirmed guests can reach you.
+          </span>
+          <Link
+            href="/host/profile"
+            className="shrink-0 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition-colors"
+          >
+            Update Profile
+          </Link>
+        </div>
+      )}
 
       {/* STEP-BY-STEP PROGRESS BAR AT TOP */}
       <div className="bg-white dark:bg-[#141310] rounded-3xl border border-black/[0.08] dark:border-[#fff8dc]/[0.06] p-6 shadow-xs">

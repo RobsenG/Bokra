@@ -8,6 +8,7 @@ import { signIn } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
+import { CANCELLATION_WINDOW_HOURS } from "@/lib/config";
 import { Loader2, AlertCircle, Sparkles, Building, User, FileText, X } from "lucide-react";
 
 function GoogleIcon({ className = "w-5 h-5" }: { className?: string }) {
@@ -352,11 +353,11 @@ function RegisterForm() {
                 },
                 {
                   title: "Withdrawals",
-                  body: "Hosts can withdraw earnings at any time. Withdrawals are processed within 24 hours.",
+                  body: `Host earnings become available to withdraw ${CANCELLATION_WINDOW_HOURS} hours after payment confirmation, provided the booking is not cancelled or refunded.`,
                 },
                 {
                   title: "Cancellations",
-                  body: "Guests can cancel up to 48 hours before check-in for a full refund.",
+                  body: `Guests can cancel within ${CANCELLATION_WINDOW_HOURS} hours of payment confirmation for a full refund, as long as the stay has not started.`,
                 },
                 {
                   title: "Property Review",

@@ -3,8 +3,9 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { sendBookingCancellationEmail } from "@/lib/email";
 import { initializeChapaPayment } from "@/lib/chapa";
+import { evaluateCancellationEligibility } from "@/lib/config";
+import { cancelBookingWithRefund } from "@/lib/booking-events";
 
 export async function cancelBooking(bookingId: string) {
   const session = await auth();
@@ -13,13 +14,10 @@ export async function cancelBooking(bookingId: string) {
     throw new Error("Unauthorized");
   }
 
-  // Find the booking and verify ownership (must belong to the renter)
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    include: { 
+    include: {
       payment: true,
-      property: true,
-      renter: true
     },
   });
 
@@ -31,39 +29,29 @@ export async function cancelBooking(bookingId: string) {
     throw new Error("You do not have permission to cancel this booking");
   }
 
-  if (booking.status === "COMPLETED") {
-    throw new Error("Cannot cancel a completed booking");
-  }
-
-  if (booking.status === "CANCELLED") {
-    throw new Error("Booking is already cancelled");
-  }
-
-  // Update booking status
-  await prisma.booking.update({
-    where: { id: bookingId },
-    data: { status: "CANCELLED" },
+  const confirmedAt = booking.payment?.paidAt || booking.payment?.createdAt || null;
+  const eligibility = evaluateCancellationEligibility({
+    status: booking.status,
+    confirmedAt,
+    checkIn: booking.checkIn,
   });
 
-  // If there is a successful payment, we would mark it as refunded, or delete/update the payment status.
-  // For simplicity, let's update payment status to FAILED or leave it. We will update it to FAILED if it was pending,
-  // or handle refund logic. Here we just update payment if exists.
-  if (booking.payment) {
-    await prisma.payment.update({
-      where: { id: booking.payment.id },
-      data: { status: "FAILED" },
-    });
+  if (!eligibility.allowed) {
+    throw new Error(eligibility.reason || "This booking can no longer be cancelled.");
   }
 
-  // Send cancellation email
-  await sendBookingCancellationEmail({
-    email: booking.renter.email,
-    name: booking.renter.name || "Guest",
-    propertyTitle: booking.property.title,
+  const result = await cancelBookingWithRefund({
+    bookingId,
+    cancelledBy: "renter",
   });
 
   revalidatePath("/renter/bookings");
   revalidatePath("/host/bookings");
+  revalidatePath("/host/revenue");
+  revalidatePath("/host/dashboard");
+  revalidatePath(`/properties/${booking.propertyId}`);
+
+  return result;
 }
 
 export async function retryPayment(bookingId: string) {

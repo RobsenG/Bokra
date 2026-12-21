@@ -1,5 +1,6 @@
 import React, { Suspense } from "react";
 import prisma from "@/lib/prisma";
+import { getPlatformRevenueSummary, calculatePlatformFee } from "@/lib/platform";
 import TimePeriodSelector from "@/components/superadmin/TimePeriodSelector";
 import AnalyticsTables from "@/components/superadmin/AnalyticsTables";
 import {
@@ -47,53 +48,46 @@ export default async function SuperAdminAnalyticsPage({ searchParams }: PageProp
   const dateFilter = getDateFilter(period);
   const whereDate = dateFilter ? { createdAt: dateFilter } : {};
 
-  // 1. REVENUE ANALYTICS DATA
+  // 1. REVENUE ANALYTICS DATA (using shared cleared revenue summary)
   const now = new Date();
+  const revenueSummary = await getPlatformRevenueSummary(now);
   const monthlyRevenueRows = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const nextD = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
     const monthName = d.toLocaleString("default", { month: "long", year: "numeric" });
 
-    const pAgg = await prisma.payment
-      .aggregate({
-        where: { status: "SUCCESS", createdAt: { gte: d, lt: nextD } },
-        _sum: { amount: true },
-        _count: { id: true },
-      })
-      .catch(() => ({ _sum: { amount: null }, _count: { id: 0 } }));
-
-    const vol = Number(pAgg._sum?.amount || 0);
-    const comm = vol * 0.03;
+    const monthEntries = revenueSummary.clearedEntries.filter(
+      (e) => e.confirmedAt >= d && e.confirmedAt < nextD
+    );
+    const vol = monthEntries.reduce((sum, e) => sum + e.amount, 0);
+    const comm = calculatePlatformFee(vol);
 
     monthlyRevenueRows.push({
       month: monthName,
-      transactions: pAgg._count.id || 0,
+      transactions: monthEntries.length,
       volume: vol,
       commission: comm,
     });
   }
 
-  // Top Earning Properties
-  const topPropertiesRaw = await prisma.booking
-    .findMany({
-      where: { status: { in: ["CONFIRMED", "COMPLETED"] }, ...whereDate },
-      include: { property: { select: { id: true, title: true, city: true } } },
-    })
-    .catch(() => []);
+  const periodStart = dateFilter?.gte;
+  const clearedForPeriod = periodStart
+    ? revenueSummary.clearedEntries.filter((e) => e.confirmedAt >= periodStart)
+    : revenueSummary.clearedEntries;
 
   const propertyEarningsMap: Record<string, { title: string; city: string; revenue: number; bookings: number }> = {};
-  topPropertiesRaw.forEach((b) => {
-    const pId = b.propertyId;
+  clearedForPeriod.forEach((e) => {
+    const pId = e.propertyId;
     if (!propertyEarningsMap[pId]) {
       propertyEarningsMap[pId] = {
-        title: b.property.title,
-        city: b.property.city,
+        title: e.propertyTitle,
+        city: e.propertyCity,
         revenue: 0,
         bookings: 0,
       };
     }
-    propertyEarningsMap[pId].revenue += Number(b.totalPrice || 0);
+    propertyEarningsMap[pId].revenue += e.amount;
     propertyEarningsMap[pId].bookings += 1;
   });
 
@@ -101,30 +95,18 @@ export default async function SuperAdminAnalyticsPage({ searchParams }: PageProp
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 10);
 
-  // Top Earning Hosts
-  const topHostsRaw = await prisma.booking
-    .findMany({
-      where: { status: { in: ["CONFIRMED", "COMPLETED"] }, ...whereDate },
-      include: {
-        property: {
-          include: { host: { select: { id: true, name: true, email: true } } },
-        },
-      },
-    })
-    .catch(() => []);
-
   const hostEarningsMap: Record<string, { name: string; email: string; earnings: number; bookings: number }> = {};
-  topHostsRaw.forEach((b) => {
-    const hId = b.property.host.id;
+  clearedForPeriod.forEach((e) => {
+    const hId = e.hostId;
     if (!hostEarningsMap[hId]) {
       hostEarningsMap[hId] = {
-        name: b.property.host.name || "Host",
-        email: b.property.host.email,
+        name: e.hostName,
+        email: e.hostEmail,
         earnings: 0,
         bookings: 0,
       };
     }
-    hostEarningsMap[hId].earnings += Number(b.totalPrice || 0) * 0.97;
+    hostEarningsMap[hId].earnings += e.amount * 0.97;
     hostEarningsMap[hId].bookings += 1;
   });
 

@@ -23,7 +23,19 @@ export default async function RenterBookingsPage({
       where: { renterId: session.user.id },
       include: {
         property: {
-          select: { id: true, title: true, city: true, images: true },
+          select: {
+            id: true,
+            title: true,
+            city: true,
+            images: true,
+            host: {
+              select: {
+                name: true,
+                email: true,
+                phone: true,
+              },
+            },
+          },
         },
         payment: true,
       },
@@ -46,12 +58,22 @@ export default async function RenterBookingsPage({
       title: b.property.title,
       city: b.property.city,
       images: b.property.images || [],
+      host: {
+        name: b.property.host?.name || "Host",
+        email: b.property.host?.email || "",
+        phone: b.property.host?.phone || null,
+      },
     },
     payment: b.payment
       ? {
           id: b.payment.id,
           amount: Number(b.payment.amount),
+          status: b.payment.status,
           chapaReference: b.payment.chapaReference,
+          paidAt: b.payment.paidAt ? b.payment.paidAt.toISOString() : null,
+          refundReference: b.payment.refundReference || null,
+          refundAmount: b.payment.refundAmount ? Number(b.payment.refundAmount) : null,
+          createdAt: b.payment.createdAt.toISOString(),
         }
       : null,
   }));

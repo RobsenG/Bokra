@@ -42,7 +42,7 @@ interface AdminBooking {
     id: string;
     amount: number;
     currency: string;
-    status: "PENDING" | "SUCCESS" | "FAILED";
+    status: "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED";
     chapaReference: string | null;
     createdAt: string;
   } | null;

@@ -7,16 +7,23 @@ import {
   ArrowDownLeft,
   CheckCircle2,
   Percent,
+  Clock,
+  Info,
 } from "lucide-react";
 import WithdrawalModal from "@/components/dashboard/WithdrawalModal";
 import { calculatePlatformFee, calculateNetAmount } from "@/lib/platform";
+import { CANCELLATION_WINDOW_HOURS } from "@/lib/config";
 
 interface DepositItem {
   id: string;
-  createdAt: Date;
+  createdAt: string | Date;
   amount: number;
   chapaReference: string | null;
   status: string;
+  bookingStatus: string;
+  isRefunded: boolean;
+  isAvailable: boolean;
+  unlocksAt: string;
   renterName: string;
   renterEmail: string;
   propertyTitle: string;
@@ -25,7 +32,7 @@ interface DepositItem {
 
 interface WithdrawalItem {
   id: string;
-  createdAt: Date;
+  createdAt: string | Date;
   amount: number;
   platformFee: number;
   netAmount: number;
@@ -42,9 +49,14 @@ interface RevenueClientProps {
     totalEarned: number;
     platformFeesDeducted: number;
     hostEarnings: number;
+    pendingGross: number;
+    pendingFees: number;
+    pendingEarnings: number;
     totalWithdrawn: number;
     pendingWithdrawals: number;
     availableBalance: number;
+    refundedCount: number;
+    refundedAmount: number;
   };
   deposits: DepositItem[];
   withdrawals: WithdrawalItem[];
@@ -68,10 +80,10 @@ export default function RevenueClient({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-[#1a1208] dark:text-[#f5f0e8] tracking-tight">
-            Earnings &amp; payouts 💰
+            Earnings &amp; payouts
           </h1>
           <p className="text-sm text-[#6b5e4e] dark:text-[#8a8278] mt-0.5">
-            Track your earnings and manage payouts.
+            Track your pending holds, available balance, and payouts.
           </p>
         </div>
         <button
@@ -84,13 +96,42 @@ export default function RevenueClient({
         </button>
       </div>
 
+      {/* 24-Hour Hold Explanation */}
+      <div className="flex items-start gap-3 p-4 rounded-2xl bg-[#b8943d]/[0.06] dark:bg-[#c9a84c]/[0.06] border border-[#b8943d]/20 dark:border-[#c9a84c]/20 text-xs text-[#6b5e4e] dark:text-[#d4cfc7]">
+        <Info className="size-4 text-[#b8943d] dark:text-[#c9a84c] shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          Booking earnings are held in <strong>Pending</strong> for {CANCELLATION_WINDOW_HOURS} hours after payment confirmation to cover the guest free cancellation window. Once {CANCELLATION_WINDOW_HOURS} hours pass without a cancellation or refund, the net amount (97%) moves to <strong>Available Balance</strong> for withdrawal.
+        </p>
+      </div>
+
       {/* Balance Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {/* Total Earned */}
+        {/* Pending (On Hold) */}
+        <div className="bg-white dark:bg-[#141310] rounded-2xl p-4.5 shadow-xs dark:shadow-[0_1px_0_rgba(255,255,255,0.03)] border border-amber-200 dark:border-[rgba(245,158,11,0.2)] flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-[#fcd34d]">
+              Pending ({CANCELLATION_WINDOW_HOURS}h Hold)
+            </span>
+            <div className="p-2 bg-amber-50 dark:bg-[rgba(245,158,11,0.08)] rounded-xl text-amber-600 dark:text-[#fcd34d]">
+              <Clock className="size-4" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="text-xl font-black text-amber-600 dark:text-[#fcd34d]">
+              {stats.pendingEarnings.toLocaleString()}{" "}
+              <span className="text-xs font-semibold">ETB</span>
+            </p>
+            <p className="text-[10px] text-[#6b5e4e] dark:text-[#8a8278] mt-0.5">
+              Unlocks after {CANCELLATION_WINDOW_HOURS}h window
+            </p>
+          </div>
+        </div>
+
+        {/* Cleared Gross */}
         <div className="bg-white dark:bg-[#141310] rounded-2xl p-4.5 shadow-xs dark:shadow-[0_1px_0_rgba(255,255,255,0.03)] border border-black/[0.08] dark:border-[#fff8dc]/[0.06] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6b5e4e] dark:text-[#8a8278]">
-              Total Earned
+              Cleared Gross
             </span>
             <div className="p-2 bg-blue-50 dark:bg-[rgba(59,130,246,0.08)] rounded-xl text-blue-600 dark:text-[#93c5fd]">
               <ArrowDownLeft className="size-4" />
@@ -102,37 +143,16 @@ export default function RevenueClient({
               <span className="text-xs font-semibold text-[#6b5e4e] dark:text-[#8a8278]">ETB</span>
             </p>
             <p className="text-[10px] text-[#6b5e4e] dark:text-[#524d47] mt-0.5">
-              Gross booking payments
+              Fee: -{stats.platformFeesDeducted.toLocaleString()} ETB (3%)
             </p>
           </div>
         </div>
 
-        {/* Platform Fee (3%) */}
-        <div className="bg-white dark:bg-[#141310] rounded-2xl p-4.5 shadow-xs dark:shadow-[0_1px_0_rgba(255,255,255,0.03)] border border-black/[0.08] dark:border-[#fff8dc]/[0.06] flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-[#fcd34d]">
-              Platform Fee (3%)
-            </span>
-            <div className="p-2 bg-amber-50 dark:bg-[rgba(245,158,11,0.08)] rounded-xl text-amber-600 dark:text-[#fcd34d]">
-              <Percent className="size-4" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <p className="text-xl font-black text-amber-600 dark:text-[#fcd34d]">
-              - {stats.platformFeesDeducted.toLocaleString()}{" "}
-              <span className="text-xs font-semibold text-amber-500 dark:text-[#fcd34d]">ETB</span>
-            </p>
-            <p className="text-[10px] text-amber-600/80 dark:text-[#524d47] mt-0.5">
-              Deducted service fee
-            </p>
-          </div>
-        </div>
-
-        {/* Your Earnings (97%) */}
+        {/* Cleared Earnings (97%) */}
         <div className="bg-white dark:bg-[#141310] rounded-2xl p-4.5 shadow-xs dark:shadow-[0_1px_0_rgba(255,255,255,0.03)] border border-[#b8943d]/20 dark:border-[rgba(201,168,76,0.18)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b8943d] dark:text-[#c9a84c]">
-              Your Earnings (97%)
+              Cleared Net (97%)
             </span>
             <div className="p-2 bg-[#b8943d]/10 dark:bg-[rgba(201,168,76,0.08)] rounded-xl text-[#b8943d] dark:text-[#c9a84c]">
               <CheckCircle2 className="size-4" />
@@ -144,7 +164,7 @@ export default function RevenueClient({
               <span className="text-xs font-semibold text-[#b8943d] dark:text-[#c9a84c]">ETB</span>
             </p>
             <p className="text-[10px] text-[#b8943d]/80 dark:text-[#8a8278] mt-0.5 font-medium">
-              Net revenue earned
+              Past {CANCELLATION_WINDOW_HOURS}h window
             </p>
           </div>
         </div>
@@ -185,7 +205,7 @@ export default function RevenueClient({
               {stats.availableBalance.toLocaleString()}{" "}
               <span className="text-xs font-semibold text-[#c9a84c]">ETB</span>
             </p>
-            <p className="text-[10px] text-[#8a8278] mt-0.5 font-medium">Ready for instant payout</p>
+            <p className="text-[10px] text-[#8a8278] mt-0.5 font-medium">Ready for withdrawal</p>
           </div>
         </div>
       </div>
@@ -228,7 +248,7 @@ export default function RevenueClient({
                   <th className="px-6 py-3">Total Paid</th>
                   <th className="px-6 py-3 text-amber-600 dark:text-[#fcd34d]">Platform Fee (3%)</th>
                   <th className="px-6 py-3 text-[#b8943d] dark:text-[#c9a84c]">Your Earnings (97%)</th>
-                  <th className="px-6 py-3">Status</th>
+                  <th className="px-6 py-3">Availability / Unlock</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.06] dark:divide-[#fff8dc]/[0.04] font-medium text-[#1a1208] dark:text-[#d4cfc7]">
@@ -261,12 +281,27 @@ export default function RevenueClient({
                         - {fee.toLocaleString()} ETB
                       </td>
                       <td className="px-6 py-4 font-extrabold text-[#b8943d] dark:text-[#c9a84c] whitespace-nowrap">
-                        + {net.toLocaleString()} ETB
+                        {item.isRefunded ? "0 ETB" : `+ ${net.toLocaleString()} ETB`}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-[rgba(34,197,94,0.08)] text-emerald-700 dark:text-[#86efac] border border-emerald-200 dark:border-[rgba(34,197,94,0.15)]">
-                          <CheckCircle2 className="size-3" /> SUCCESS
-                        </span>
+                        {item.isRefunded ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 dark:bg-[#ef4444]/10 text-red-700 dark:text-[#fca5a5] border border-red-200 dark:border-[#ef4444]/20">
+                            REFUNDED (Excluded)
+                          </span>
+                        ) : item.isAvailable ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-[rgba(34,197,94,0.08)] text-emerald-700 dark:text-[#86efac] border border-emerald-200 dark:border-[rgba(34,197,94,0.15)]">
+                            <CheckCircle2 className="size-3" /> Available
+                          </span>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-[#f59e0b]/10 text-amber-700 dark:text-[#fcd34d] border border-amber-200 dark:border-[#f59e0b]/20">
+                              <Clock className="size-3" /> Pending Hold
+                            </span>
+                            <p className="text-[10px] text-[#6b5e4e] dark:text-[#8a8278]">
+                              Unlocks {new Date(item.unlocksAt).toLocaleString()}
+                            </p>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

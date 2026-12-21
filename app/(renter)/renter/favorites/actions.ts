@@ -11,6 +11,10 @@ export async function toggleFavorite(propertyId: string) {
     throw new Error("You must be logged in to save favorites");
   }
 
+  if (session.user.role !== "RENTER") {
+    throw new Error("Only renter accounts can save favorites");
+  }
+
   const userId = session.user.id;
 
   const existingFavorite = await prisma.favorite.findUnique({

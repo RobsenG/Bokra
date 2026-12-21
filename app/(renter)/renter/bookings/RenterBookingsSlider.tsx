@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { MapPin, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import { MapPin, ExternalLink, ChevronLeft, ChevronRight, Phone, Mail } from "lucide-react";
 import CancelBookingButton from "./CancelBookingButton";
 import PayNowButton from "./PayNowButton";
+import { evaluateCancellationEligibility } from "@/lib/config";
 
 interface BookingItem {
   id: string;
@@ -18,11 +19,21 @@ interface BookingItem {
     title: string;
     city: string;
     images: string[];
+    host?: {
+      name: string;
+      email: string;
+      phone: string | null;
+    };
   };
   payment?: {
     id: string;
     amount: string | number;
+    status?: string;
     chapaReference?: string | null;
+    paidAt?: string | null;
+    refundReference?: string | null;
+    refundAmount?: number | null;
+    createdAt?: string | null;
   } | null;
 }
 
@@ -138,7 +149,18 @@ export default function RenterBookingsSlider({ bookings }: RenterBookingsSliderP
 
       {/* 4 COLUMNS × 3 ROWS GRID (12 Items) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-        {currentBookings.map((booking) => (
+        {currentBookings.map((booking) => {
+          const confirmedAt = booking.payment?.paidAt || booking.payment?.createdAt || null;
+          const cancelEligibility = evaluateCancellationEligibility({
+            status: booking.status,
+            confirmedAt,
+            checkIn: booking.checkIn,
+          });
+          const showHostContact =
+            (booking.status === "CONFIRMED" || booking.status === "COMPLETED") &&
+            booking.property.host;
+
+          return (
           <div
             key={booking.id}
             className="bg-white dark:bg-[#141310] border border-black/[0.08] dark:border-[#fff8dc]/[0.06] rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:border-[#b8943d]/30 dark:hover:border-[#c9a84c]/20 transition-all duration-200 flex flex-col justify-between h-full group"
@@ -176,7 +198,31 @@ export default function RenterBookingsSlider({ bookings }: RenterBookingsSliderP
                     Ref: {booking.payment.chapaReference}
                   </p>
                 )}
+                {booking.status === "CANCELLED" && booking.payment?.status === "REFUNDED" && (
+                  <p className="text-[10px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                    Refunded: {Number(booking.payment.refundAmount ?? booking.payment.amount).toLocaleString()} ETB
+                    {booking.payment.refundReference ? ` (${booking.payment.refundReference})` : ""}
+                  </p>
+                )}
               </div>
+
+              {showHostContact && booking.property.host && (
+                <div className="p-2.5 rounded-xl bg-black/[0.02] dark:bg-[#fff8dc]/[0.02] border border-black/[0.04] dark:border-[#fff8dc]/[0.04] space-y-1 text-[11px]">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9b8e7e] dark:text-[#8a8278]">
+                    Host Contact ({booking.property.host.name})
+                  </p>
+                  <p className="flex items-center gap-1.5 text-[#1a1208] dark:text-[#d4cfc7] truncate">
+                    <Mail className="size-3 text-[#b8943d] dark:text-[#c9a84c] shrink-0" />
+                    <span className="truncate">{booking.property.host.email}</span>
+                  </p>
+                  <p className="flex items-center gap-1.5 text-[#6b5e4e] dark:text-[#8a8278]">
+                    <Phone className="size-3 text-[#b8943d] dark:text-[#c9a84c] shrink-0" />
+                    <span>
+                      {booking.property.host.phone?.trim() || "No phone added yet"}
+                    </span>
+                  </p>
+                </div>
+              )}
 
               {/* Dates */}
               <div className="grid grid-cols-2 gap-2 text-[11px] py-2 px-2.5 rounded-xl bg-black/[0.02] dark:bg-[#fff8dc]/[0.02] border border-black/[0.04] dark:border-[#fff8dc]/[0.04]">
@@ -211,12 +257,16 @@ export default function RenterBookingsSlider({ bookings }: RenterBookingsSliderP
                   </p>
                 </div>
 
-                <div className="flex gap-1.5 items-center">
+                <div className="flex gap-1.5 items-center flex-wrap justify-end">
                   {booking.status === "PENDING" && (
                     <PayNowButton bookingId={booking.id} />
                   )}
-                  {(booking.status === "PENDING" || booking.status === "CONFIRMED") && (
-                    <CancelBookingButton bookingId={booking.id} />
+                  {cancelEligibility.allowed && (
+                    <CancelBookingButton
+                      bookingId={booking.id}
+                      remainingHours={cancelEligibility.remainingHours}
+                      isPaid={booking.status === "CONFIRMED"}
+                    />
                   )}
                   <Link href={`/properties/${booking.property.id}`}>
                     <button className="flex items-center gap-1 text-[11px] font-semibold text-[#6b5e4e] hover:text-[#b8943d] dark:text-[#d4cfc7] dark:hover:text-[#c9a84c] border border-black/10 dark:border-[#fff8dc]/[0.08] hover:border-[#b8943d] dark:hover:border-[#c9a84c] px-2.5 py-1 rounded-lg transition-all cursor-pointer">
@@ -228,7 +278,8 @@ export default function RenterBookingsSlider({ bookings }: RenterBookingsSliderP
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* BOTTOM SLIDE BUTTONS WITH NUMBERS */}

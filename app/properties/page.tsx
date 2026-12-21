@@ -19,6 +19,7 @@ export default async function PropertiesPage({
   }>;
 }) {
   const session = await auth();
+  const canFavorite = !session?.user || session.user.role === "RENTER";
   const { city, checkIn, checkOut, guests, minPrice, maxPrice, bedrooms } =
     await searchParams;
 
@@ -181,10 +182,12 @@ export default async function PropertiesPage({
                       </span>
                     )}
 
-                    <FavoriteButton
-                      propertyId={property.id}
-                      initialIsFavorited={userFavoriteIds.has(property.id)}
-                    />
+                    {canFavorite && (
+                      <FavoriteButton
+                        propertyId={property.id}
+                        initialIsFavorited={userFavoriteIds.has(property.id)}
+                      />
+                    )}
 
                     {/* Host Badge Bar at bottom of image */}
                     {host && (

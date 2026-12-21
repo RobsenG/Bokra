@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { bookProperty } from "./actions";
+import { CANCELLATION_WINDOW_HOURS } from "@/lib/config";
 import { Calendar, CreditCard, ShieldCheck, Users, Loader2 } from "lucide-react";
 
 export default function BookingForm({
@@ -150,6 +151,9 @@ export default function BookingForm({
         <ShieldCheck className="w-3.5 h-3.5 text-[#b8943d] dark:text-[#c9a84c]" />
         <span>Secured by Chapa Payment Gateway</span>
       </div>
+      <p className="text-[11px] text-center text-[#6b5e4e] dark:text-[#8a8278]">
+        Free cancellation within {CANCELLATION_WINDOW_HOURS} hours of payment confirmation (before check-in).
+      </p>
     </form>
   );
 }

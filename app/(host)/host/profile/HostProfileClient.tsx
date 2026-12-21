@@ -107,6 +107,23 @@ export default function HostProfileClient({ user, stats }: HostProfileClientProp
   return (
     <div className="space-y-8 font-sans max-w-6xl mx-auto pb-12">
       {/* Notifications */}
+      {!user.phone && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-2xl text-amber-800 dark:text-amber-300 text-sm font-semibold shadow-xs">
+          <div className="flex items-center gap-3">
+            <Phone className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Add your phone number so confirmed guests can contact you before check-in.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsEditing(true)}
+            className="shrink-0 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer"
+          >
+            Add Phone Number
+          </button>
+        </div>
+      )}
       {success && (
         <div className="flex items-center gap-3 p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 rounded-2xl text-emerald-800 dark:text-emerald-300 text-sm font-semibold shadow-xs">
           <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -355,6 +372,7 @@ export default function HostProfileClient({ user, stats }: HostProfileClientProp
                     <input
                       name="phone"
                       type="tel"
+                      required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+251 9X XXX XXXX"

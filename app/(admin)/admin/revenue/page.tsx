@@ -1,5 +1,10 @@
 import prisma from "@/lib/prisma";
-import { PLATFORM_FEE_PERCENT, calculatePlatformFee, calculateNetAmount } from "@/lib/platform";
+import {
+  PLATFORM_FEE_PERCENT,
+  calculatePlatformFee,
+  calculateNetAmount,
+  getPlatformRevenueSummary,
+} from "@/lib/platform";
 import { DollarSign, TrendingUp, CreditCard, Building2, FileText, Calendar, Wallet } from "lucide-react";
 
 function formatDate(d: any): string {
@@ -28,127 +33,51 @@ export default async function AdminRevenuePage() {
 
   const dayOfWeek = now.getDay();
   const diffToMonday = now.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1);
-  const startOfWeek = new Date(now.setDate(diffToMonday));
+  const startOfWeek = new Date(now.getFullYear(), now.getMonth(), diffToMonday);
   startOfWeek.setHours(0, 0, 0, 0);
 
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  let rawPayments: any[] = [];
-  let confirmedBookingsWithoutPayment: any[] = [];
-  let withdrawals: any[] = [];
-  let todayRevenueAgg: any = { _sum: { amount: null } };
-  let weekRevenueAgg: any = { _sum: { amount: null } };
-  let monthRevenueAgg: any = { _sum: { amount: null } };
+  const summary = await getPlatformRevenueSummary(now);
 
-  try {
-    const results = await Promise.all([
-      // Query 1: Successful payments
-      prisma.payment.findMany({
-        where: { status: "SUCCESS" },
-        include: {
-          booking: {
-            include: {
-              renter: { select: { name: true, email: true } },
-              property: {
-                select: {
-                  title: true,
-                  city: true,
-                  host: { select: { id: true, name: true, email: true } },
-                },
-              },
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      // Query 2: Confirmed/completed bookings without payment record
-      prisma.booking.findMany({
-        where: {
-          status: { in: ["CONFIRMED", "COMPLETED"] },
-          payment: null,
-        },
-        include: {
-          renter: { select: { name: true, email: true } },
-          property: {
-            select: {
-              title: true,
-              city: true,
-              host: { select: { id: true, name: true, email: true } },
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      // Query 3: Completed host withdrawal requests
-      prisma.withdrawalRequest.findMany({
-        where: { status: "COMPLETED" },
-        include: {
-          host: { select: { name: true, email: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      // Query 4: Today revenue
-      prisma.payment.aggregate({
-        where: { status: "SUCCESS", createdAt: { gte: startOfToday } },
-        _sum: { amount: true },
-      }),
-      // Query 5: This week revenue
-      prisma.payment.aggregate({
-        where: { status: "SUCCESS", createdAt: { gte: startOfWeek } },
-        _sum: { amount: true },
-      }),
-      // Query 6: This month revenue
-      prisma.payment.aggregate({
-        where: { status: "SUCCESS", createdAt: { gte: startOfMonth } },
-        _sum: { amount: true },
-      }),
-    ]);
-
-    rawPayments = results[0] || [];
-    confirmedBookingsWithoutPayment = results[1] || [];
-    withdrawals = results[2] || [];
-    todayRevenueAgg = results[3];
-    weekRevenueAgg = results[4];
-    monthRevenueAgg = results[5];
-  } catch (err) {
-    console.error("[Admin Revenue DB Error]", err);
-  }
-
-  // Map un-linked confirmed bookings as synthetic payment entries
-  const fallbackPayments = confirmedBookingsWithoutPayment.map((b) => ({
-    id: `fallback-${b.id}`,
-    amount: b.totalPrice,
+  const payments = summary.clearedEntries.map((e) => ({
+    id: e.id,
+    amount: e.amount,
     currency: "ETB",
     status: "SUCCESS",
-    chapaReference: "CONFIRMED-BOOKING",
-    createdAt: b.createdAt,
-    booking: b,
+    chapaReference: e.chapaReference,
+    createdAt: e.confirmedAt,
+    booking: {
+      id: e.bookingId,
+      renter: { name: e.renterName, email: e.renterEmail },
+      property: {
+        title: e.propertyTitle,
+        city: e.propertyCity,
+        host: { id: e.hostId, name: e.hostName, email: e.hostEmail },
+      },
+    },
   }));
 
-  const payments = [...rawPayments, ...fallbackPayments].sort((a, b) => {
-    const timeA = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const timeB = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
-    return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
-  });
+  const totalVolume = summary.clearedGrossVolume;
+  const totalBookingCommissions = summary.clearedBookingCommission;
+  const totalWithdrawalFees = summary.totalWithdrawalFees;
+  const totalPlatformRevenue = summary.totalPlatformRevenue;
 
-  // Calculate totals
-  const totalVolume = payments.reduce((sum, p) => sum + safeNum(p.amount), 0);
-  const totalBookingCommissions = calculatePlatformFee(totalVolume);
-  const totalWithdrawalFees = withdrawals.reduce((sum, w) => sum + safeNum(w.platformFee), 0);
-  const totalPlatformRevenue = Math.round((totalBookingCommissions + totalWithdrawalFees) * 100) / 100;
+  const sumVolSince = (since: Date) =>
+    summary.clearedEntries
+      .filter((e) => e.confirmedAt.getTime() >= since.getTime())
+      .reduce((sum, e) => sum + e.amount, 0);
 
-  const todayVol = safeNum(todayRevenueAgg._sum?.amount);
+  const todayVol = sumVolSince(startOfToday);
   const todayCommission = calculatePlatformFee(todayVol);
 
-  const weekVol = safeNum(weekRevenueAgg._sum?.amount);
+  const weekVol = sumVolSince(startOfWeek);
   const weekCommission = calculatePlatformFee(weekVol);
 
-  const monthVol = safeNum(monthRevenueAgg._sum?.amount);
+  const monthVol = sumVolSince(startOfMonth);
   const monthCommission = calculatePlatformFee(monthVol);
 
-  const activeHostIds = new Set(
-    payments.map((p) => p.booking?.property?.host?.id).filter(Boolean)
-  );
+  const activeHostIds = new Set(summary.clearedEntries.map((e) => e.hostId).filter(Boolean));
   const activeHostsCount = activeHostIds.size;
 
   // Last 7 days revenue trend calculation

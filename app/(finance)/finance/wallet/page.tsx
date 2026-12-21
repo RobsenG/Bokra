@@ -1,29 +1,22 @@
 import React from "react";
 import prisma from "@/lib/prisma";
+import { getPlatformRevenueSummary } from "@/lib/platform";
 import PlatformWithdrawModal from "@/components/finance/PlatformWithdrawModal";
 import { Wallet, DollarSign, Award, ArrowUpRight, History } from "lucide-react";
 
 export const revalidate = 0;
 
 export default async function PlatformWalletPage() {
-  const [paymentsAgg, platformWithdrawalsAgg, historyRaw] = await Promise.all([
-    prisma.payment
-      .aggregate({ where: { status: "SUCCESS" }, _sum: { amount: true } })
-      .catch(() => ({ _sum: { amount: null } })),
-
-    prisma.platformWithdrawal
-      .aggregate({ where: { status: "COMPLETED" }, _sum: { netAmount: true } })
-      .catch(() => ({ _sum: { netAmount: null } })),
-
+  const [revenueSummary, historyRaw] = await Promise.all([
+    getPlatformRevenueSummary(),
     prisma.platformWithdrawal
       .findMany({ orderBy: { createdAt: "desc" } })
       .catch(() => []),
   ]);
 
-  const totalVolume = Number(paymentsAgg._sum?.amount || 0);
-  const totalCommission = totalVolume * 0.03;
-  const totalPlatformWithdrawn = Number(platformWithdrawalsAgg._sum?.netAmount || 0);
-  const walletBalance = Math.max(0, totalCommission - totalPlatformWithdrawn);
+  const totalCommission = revenueSummary.clearedBookingCommission;
+  const totalPlatformWithdrawn = revenueSummary.totalPlatformWithdrawn;
+  const walletBalance = revenueSummary.walletBalance;
 
   return (
     <div className="space-y-8 font-[Manrope,sans-serif] pb-12">

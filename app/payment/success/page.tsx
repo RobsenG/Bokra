@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CheckCircle2, Home, ListTodo, MapPin } from "lucide-react";
-import { sendBookingConfirmationEmail } from "@/lib/email";
+import { confirmBookingPayment } from "@/lib/booking-events";
 
 export default async function PaymentSuccessPage({
   searchParams,
@@ -36,52 +36,11 @@ export default async function PaymentSuccessPage({
   // If status is PENDING when arriving on the success page, auto-confirm it in DB
   if (booking.status === "PENDING") {
     try {
-      await prisma.$transaction([
-        prisma.booking.update({
-          where: { id: cleanBookingId },
-          data: { status: "CONFIRMED" },
-        }),
-        prisma.payment.upsert({
-          where: { bookingId: cleanBookingId },
-          update: { status: "SUCCESS" },
-          create: {
-            bookingId: cleanBookingId,
-            amount: booking.totalPrice,
-            currency: "ETB",
-            status: "SUCCESS",
-            chapaReference: `booking-${cleanBookingId}`,
-          },
-        }),
-      ]);
+      await confirmBookingPayment(
+        cleanBookingId,
+        booking.payment?.chapaReference ?? `booking-${cleanBookingId}`
+      );
       booking.status = "CONFIRMED";
-
-      if (booking.renter?.email) {
-        sendBookingConfirmationEmail({
-          email: booking.renter.email,
-          name: booking.renter.name || "Guest",
-          propertyTitle: booking.property.title,
-          propertyAddress: booking.property.address,
-          propertyCity: booking.property.city,
-          hostName: booking.property.host.name || "Your Host",
-          hostEmail: booking.property.host.email,
-          hostPhone: booking.property.host.phone ?? null,
-          checkIn: new Date(booking.checkIn).toLocaleDateString("en-US", {
-            weekday: "long",
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          }),
-          checkOut: new Date(booking.checkOut).toLocaleDateString("en-US", {
-            weekday: "long",
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          }),
-          totalPrice: Number(booking.totalPrice),
-          bookingId: booking.id,
-          chapaReference: booking.payment?.chapaReference ?? null,
-        }).catch((err) => console.error("Failed to send confirmation email on success page:", err));
-      }
     } catch (err) {
       console.error("Error auto-confirming pending booking on success page:", err);
     }

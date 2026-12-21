@@ -1,3 +1,5 @@
+import { CANCELLATION_WINDOW_HOURS } from "@/lib/config";
+
 async function sendEmail({
   to,
   subject,
@@ -14,14 +16,14 @@ async function sendEmail({
   if (isMock) {
     // Extract all hrefs so dev can click links directly from the terminal
     const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-    console.log("\n📧 ========== MOCK EMAIL ==========");
+    console.log("\n========== MOCK EMAIL (Demo Mode) ==========");
     console.log("   To      :", to);
     console.log("   Subject :", subject);
     if (hrefs.length > 0) {
       console.log("   Links   :");
-      hrefs.forEach((url) => console.log("            →", url));
+      hrefs.forEach((url) => console.log("            ->", url));
     }
-    console.log("===================================\n");
+    console.log("============================================\n");
     return true;
   }
 
@@ -36,12 +38,12 @@ async function sendEmail({
     });
 
     if (error) {
-      console.error("Email send error:", error);
+      console.error("[Email Error] Resend rejected email to", to, ":", error);
       return false;
     }
     return true;
   } catch (error) {
-    console.error("Email service error:", error);
+    console.error("[Email Error] Failed to send email to", to, ":", error);
     return false;
   }
 }
@@ -302,13 +304,15 @@ export async function sendBookingConfirmationEmail({
   const pricePerNight = Math.round(totalPrice / nights);
   const shortBookingId = bookingId.slice(0, 8).toUpperCase();
 
+  const trimmedPhone = hostPhone?.trim();
+
   const content = `
-    <p class="greeting">Your booking is confirmed! 🎉</p>
+    <p class="greeting">Your booking is confirmed</p>
     <p class="text">
-      Great news ${name || "there"}! Your stay at <strong>${propertyTitle}</strong> is confirmed and your payment has been received.
+      Hi ${name || "there"}, your stay at <strong>${propertyTitle}</strong> is confirmed and your payment has been received.
     </p>
     <div class="detail-card">
-      <div class="detail-card-title">📋 Booking Details</div>
+      <div class="detail-card-title">Booking Details</div>
       <div class="detail-row">
         <span class="detail-label">Booking ID</span>
         <span class="detail-value">#${shortBookingId}</span>
@@ -340,10 +344,10 @@ export async function sendBookingConfirmationEmail({
     </div>
 
     <div class="detail-card">
-      <div class="detail-card-title">💰 Payment Summary</div>
+      <div class="detail-card-title">Payment Summary</div>
       <div class="detail-row">
         <span class="detail-label">
-          ${pricePerNight.toLocaleString()} ETB × ${nights} nights
+          ${pricePerNight.toLocaleString()} ETB x ${nights} nights
         </span>
         <span class="detail-value">
           ${totalPrice.toLocaleString()} ETB
@@ -352,7 +356,7 @@ export async function sendBookingConfirmationEmail({
       <div class="detail-row">
         <span class="detail-label">Payment Status</span>
         <span class="detail-value" style="color:#22c55e;">
-          ✓ Paid
+          Paid
         </span>
       </div>
       <div class="detail-row">
@@ -377,7 +381,7 @@ export async function sendBookingConfirmationEmail({
     </div>
 
     <div class="detail-card">
-      <div class="detail-card-title">🏠 Your Host</div>
+      <div class="detail-card-title">Your Host</div>
       <div class="detail-row">
         <span class="detail-label">Host Name</span>
         <span class="detail-value">${hostName}</span>
@@ -386,28 +390,23 @@ export async function sendBookingConfirmationEmail({
         <span class="detail-label">Host Email</span>
         <span class="detail-value">${hostEmail}</span>
       </div>
-      ${
-        hostPhone
-          ? `
       <div class="detail-row">
         <span class="detail-label">Host Phone</span>
-        <span class="detail-value">${hostPhone}</span>
-      </div>`
-          : ""
-      }
+        <span class="detail-value">${trimmedPhone || "The host has not added a phone number yet."}</span>
+      </div>
     </div>
 
     <div class="info-box">
-      <strong>📌 What happens next?</strong><br><br>
-      • Your host has been notified of your booking<br>
-      • Contact your host before arrival to arrange check-in details<br>
-      • Save this email as your booking confirmation<br>
-      • Check-in time is typically after 12:00 PM unless agreed otherwise with your host
+      <strong>What happens next?</strong><br><br>
+      - Your host has been notified of your booking<br>
+      - Contact your host before arrival to arrange check-in details<br>
+      - Save this email as your booking confirmation<br>
+      - Check-in time is typically after 12:00 PM unless agreed otherwise with your host
     </div>
 
     <div class="warning-box">
-      <strong>❌ Cancellation Policy</strong><br><br>
-      Free cancellation up to 48 hours before check-in. Cancellations within 48 hours of check-in are non-refundable. To cancel, go to My Bookings on the Bokra Stay platform.
+      <strong>Cancellation Policy</strong><br><br>
+      Free cancellation within ${CANCELLATION_WINDOW_HOURS} hours of payment confirmation, as long as your stay has not started. After ${CANCELLATION_WINDOW_HOURS} hours, bookings are non-refundable. To cancel, go to My Bookings on Bokra Stay.
     </div>
 
     <div class="btn-container">
@@ -452,12 +451,12 @@ export async function sendHostBookingNotificationEmail({
   const hostEarnings = totalPrice - platformFee;
 
   const content = `
-    <p class="greeting">You have a new booking! 🏠</p>
+    <p class="greeting">You have a new booking</p>
     <p class="text">
-      Hi ${hostName}, great news! <strong>${renterName}</strong> has just booked your property <strong>${propertyTitle}</strong>.
+      Hi ${hostName}, <strong>${renterName}</strong> has booked your property <strong>${propertyTitle}</strong>.
     </p>
     <div class="detail-card">
-      <div class="detail-card-title">📋 Booking Details</div>
+      <div class="detail-card-title">Booking Details</div>
       <div class="detail-row">
         <span class="detail-label">Booking ID</span>
         <span class="detail-value">#${shortBookingId}</span>
@@ -477,7 +476,7 @@ export async function sendHostBookingNotificationEmail({
     </div>
 
     <div class="detail-card">
-      <div class="detail-card-title">💰 Your Earnings</div>
+      <div class="detail-card-title">Your Earnings</div>
       <div class="detail-row">
         <span class="detail-label">Booking Amount</span>
         <span class="detail-value">
@@ -501,10 +500,10 @@ export async function sendHostBookingNotificationEmail({
     </div>
 
     <div class="info-box">
-      <strong>✅ What to do next:</strong><br><br>
-      • Your guest will contact you before arrival<br>
-      • Make sure the property is ready for check-in<br>
-      • Your earnings will be available to withdraw after the stay is completed
+      <strong>What to do next</strong><br><br>
+      - Your guest may contact you before arrival<br>
+      - Make sure the property is ready for check-in<br>
+      - Your earnings become available to withdraw ${CANCELLATION_WINDOW_HOURS} hours after payment confirmation, provided the booking is not cancelled
     </div>
 
     <div class="btn-container">
@@ -525,20 +524,140 @@ export async function sendBookingCancellationEmail({
   email,
   name,
   propertyTitle,
+  bookingId,
+  checkIn,
+  checkOut,
+  refundAmount,
+  refundStatus,
+  refundReference,
+  cancelledBy,
 }: {
   email: string;
   name: string;
   propertyTitle: string;
+  bookingId?: string;
+  checkIn?: string;
+  checkOut?: string;
+  refundAmount?: number;
+  refundStatus?: string;
+  refundReference?: string | null;
+  cancelledBy?: "renter" | "host" | "admin";
 }): Promise<boolean> {
+  const shortBookingId = bookingId ? bookingId.slice(0, 8).toUpperCase() : null;
+  const actorLabel =
+    cancelledBy === "admin"
+      ? "by Bokra Stay support"
+      : cancelledBy === "host"
+      ? "by the host"
+      : "at your request";
+
   const content = `
     <p class="greeting">Booking Cancelled</p>
     <p class="text">Dear ${name || "Guest"},</p>
-    <p class="text">Your booking for <strong>${propertyTitle}</strong> has been cancelled.</p>
-    <p class="text">If this was an error, please reach out to support or book again on our platform.</p>
+    <p class="text">
+      Your booking for <strong>${propertyTitle}</strong> has been cancelled ${actorLabel}.
+    </p>
+    <div class="detail-card">
+      <div class="detail-card-title">Cancellation &amp; Refund Summary</div>
+      ${
+        shortBookingId
+          ? `
+      <div class="detail-row">
+        <span class="detail-label">Booking ID</span>
+        <span class="detail-value">#${shortBookingId}</span>
+      </div>`
+          : ""
+      }
+      ${
+        checkIn && checkOut
+          ? `
+      <div class="detail-row">
+        <span class="detail-label">Dates</span>
+        <span class="detail-value">${checkIn} - ${checkOut}</span>
+      </div>`
+          : ""
+      }
+      <div class="detail-row">
+        <span class="detail-label">Refund Amount</span>
+        <span class="detail-value">${(refundAmount ?? 0).toLocaleString()} ETB</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Refund Status</span>
+        <span class="detail-value">${refundStatus || "Cancelled"}</span>
+      </div>
+      ${
+        refundReference
+          ? `
+      <div class="detail-row">
+        <span class="detail-label">Refund Reference</span>
+        <span class="detail-value" style="font-family:monospace;font-size:12px;">${refundReference}</span>
+      </div>`
+          : ""
+      }
+    </div>
+    <p class="text">If you have any questions, contact us at support@bokrastay.com.</p>
   `;
   return sendEmail({
     to: email,
-    subject: `Booking Cancelled: ${propertyTitle}`,
+    subject: `Booking Cancelled — ${propertyTitle} | Bokra Stay`,
+    html: emailTemplate(content),
+  });
+}
+
+export async function sendHostBookingCancellationEmail({
+  hostEmail,
+  hostName,
+  renterName,
+  propertyTitle,
+  bookingId,
+  checkIn,
+  checkOut,
+  cancelledBy,
+  refundAmount,
+}: {
+  hostEmail: string;
+  hostName: string;
+  renterName: string;
+  propertyTitle: string;
+  bookingId: string;
+  checkIn: string;
+  checkOut: string;
+  cancelledBy: "renter" | "host" | "admin";
+  refundAmount: number;
+}): Promise<boolean> {
+  const shortBookingId = bookingId.slice(0, 8).toUpperCase();
+  const actorLabel =
+    cancelledBy === "admin"
+      ? "by an administrator"
+      : cancelledBy === "host"
+      ? "by you"
+      : "by the guest";
+
+  const content = `
+    <p class="greeting">Booking Cancelled</p>
+    <p class="text">
+      Hi ${hostName || "Host"}, booking <strong>#${shortBookingId}</strong> for <strong>${propertyTitle}</strong> (${renterName}) has been cancelled ${actorLabel}.
+    </p>
+    <div class="detail-card">
+      <div class="detail-card-title">Cancelled Booking</div>
+      <div class="detail-row">
+        <span class="detail-label">Booking ID</span>
+        <span class="detail-value">#${shortBookingId}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Dates</span>
+        <span class="detail-value">${checkIn} - ${checkOut}</span>
+      </div>
+      <div class="detail-row">
+        <span class="detail-label">Refund Issued</span>
+        <span class="detail-value">${refundAmount.toLocaleString()} ETB</span>
+      </div>
+    </div>
+    <p class="text">The calendar dates are now available for other guests.</p>
+  `;
+  return sendEmail({
+    to: hostEmail,
+    subject: `Booking Cancelled — ${propertyTitle} | Bokra Stay`,
     html: emailTemplate(content),
   });
 }
