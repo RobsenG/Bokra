@@ -57,9 +57,9 @@ export default function ForgotPasswordPage() {
           <div className="flex items-start gap-3 p-4 text-sm text-emerald-800 dark:text-[#86efac] bg-emerald-50 dark:bg-[rgba(34,197,94,0.08)] border border-emerald-200 dark:border-[rgba(34,197,94,0.15)] rounded-xl">
             <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600 dark:text-[#86efac] mt-0.5" />
             <div className="space-y-1">
-              <p className="font-semibold">Check your email!</p>
+              <p className="font-semibold">Check your email</p>
               <p className="text-emerald-700 dark:text-[#a7f3d0]">
-                We&apos;ve sent a password reset link to <strong className="font-bold">{submittedEmail}</strong>. It expires in 1 hour.
+                If an account exists for <strong className="font-bold">{submittedEmail}</strong>, a reset link should arrive shortly and will expire in 1 hour. Check your spam folder too.
               </p>
             </div>
           </div>

@@ -100,7 +100,18 @@ export async function bookProperty(propertyId: string, checkInStr: string, check
   });
 
   if (overlapping) {
-    throw new Error("The property is not available for the selected dates.");
+    const formatBookedDate = (date: Date) =>
+      date.toLocaleDateString("en-ET", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+
+    return {
+      message:
+        `This property is already booked from ${formatBookedDate(overlapping.checkIn)} to ${formatBookedDate(overlapping.checkOut)}. Please choose different dates.`,
+    };
   }
 
   // Create booking

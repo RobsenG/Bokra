@@ -9,11 +9,25 @@ async function sendEmail({
   subject: string;
   html: string;
 }): Promise<boolean> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || "Bokra Stay <noreply@bokrastay.com>";
-  const isMock = !apiKey || apiKey.startsWith("re_stub");
+  const smtpUser = process.env.SMTP_USER;
+  const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, "");
+  const resendApiKey = process.env.RESEND_API_KEY;
+  const from =
+    process.env.SMTP_FROM ||
+    process.env.EMAIL_FROM ||
+    (smtpUser ? `Bokra Stay <${smtpUser}>` : "Bokra Stay <noreply@bokrastay.com>");
+  const useSmtp = Boolean(smtpUser && smtpPass);
+  const useResend = !useSmtp && Boolean(resendApiKey && !resendApiKey.startsWith("re_stub"));
+  const isMock = !useSmtp && !useResend;
 
   if (isMock) {
+    if (process.env.NODE_ENV === "production") {
+      console.error(
+        "[Email Error] Configure SMTP_USER with SMTP_PASS or set RESEND_API_KEY to send email in production."
+      );
+      return false;
+    }
+
     // Extract all hrefs so dev can click links directly from the terminal
     const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
     console.log("\n========== MOCK EMAIL (Demo Mode) ==========");
@@ -28,19 +42,27 @@ async function sendEmail({
   }
 
   try {
-    const { Resend } = await import("resend");
-    const resend = new Resend(apiKey);
-    const { error } = await resend.emails.send({
-      from,
-      to,
-      subject,
-      html,
-    });
-
-    if (error) {
-      console.error("[Email Error] Resend rejected email to", to, ":", error);
-      return false;
+    if (useResend) {
+      const { Resend } = await import("resend");
+      const resend = new Resend(resendApiKey);
+      const { error } = await resend.emails.send({ from, to, subject, html });
+      if (error) {
+        console.error("[Email Error] Resend rejected email to", to, ":", error);
+        return false;
+      }
+      return true;
     }
+
+    const nodemailer = await import("nodemailer");
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "smtp.gmail.com",
+      port: Number(process.env.SMTP_PORT || 465),
+      secure: process.env.SMTP_SECURE
+        ? process.env.SMTP_SECURE === "true"
+        : Number(process.env.SMTP_PORT || 465) === 465,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+    await transporter.sendMail({ from, to, subject, html });
     return true;
   } catch (error) {
     console.error("[Email Error] Failed to send email to", to, ":", error);
